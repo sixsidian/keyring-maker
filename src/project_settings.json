@@ -168,7 +168,7 @@
     "enable_pressure_advance": [
         "0"
     ],
-    "enable_prime_tower": "1",
+    "enable_prime_tower": "0",
     "enable_support": "1",
     "enable_support_ironing": "0",
     "enable_tower_interface_features": "1",
