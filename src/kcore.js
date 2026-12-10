@@ -5,7 +5,7 @@
   else root.KCore = factory;
 })(this, function (ClipperLib, earcut, fflate) {
   const S = 1000; // clipper integer units per mm
-  const SPEC = { border: 1.6, close: 2.0, base: 2.0, raised: 1.0, sink: 0, loopWall: 2.1, loopR: 4.2, holeR: 2.1, loopClose: 1.0, inlayInset: 0.4, bridgeH: 3.0 };
+  const SPEC = { border: 1.6, close: 2.0, base: 2.0, raised: 1.0, sink: 0.4, loopWall: 2.1, loopR: 4.2, holeR: 2.1, loopClose: 1.0, inlayInset: 0.4, bridgeH: 3.0 };
   const CT = ClipperLib.ClipType, PT = ClipperLib.PolyType, PFT = ClipperLib.PolyFillType;
 
   // ---------- path helpers ----------
@@ -275,12 +275,8 @@
       if (pk < o.base) {
         g.cap(d.body.concat(d.inlay), o.base, true);
         g.walls(d.inlay, pk, o.base, true); g.cap(d.inlay, pk, true);
-      } else {
-        // no recess: base top has lettering-shaped openings and the lettering stands on it with no bottom face, so the two parts join into one watertight solid
-        g.cap(d.body.concat(d.inlay), o.base, true);
-        t.walls(d.inlay, o.base, top, false); t.cap(d.inlay, top, true);
-      }
-      if (pk < o.base) { t.cap(d.inlay, pk, false); t.walls(d.inlay, pk, top, false); t.cap(d.inlay, top, true); }
+      } else g.cap(d.body, o.base, true);
+      t.cap(d.inlay, pk, false); t.walls(d.inlay, pk, top, false); t.cap(d.inlay, top, true);
     }
     return [
       { name: 'Base', mesh: g.done(), slot: 1 },
@@ -311,40 +307,23 @@
     return new Uint8Array(buf);
   }
   const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
-  // One object, one mesh, colours painted per triangle (paint_color 4 = filament 1, 8 = filament 2), laid out like a Bambu Studio / MakerWorld project file
   function threeMF(parts, name, project) {
-    const idx = new Map(), VX = [], tri = [], col = [];
-    for (const p of parts) {
-      const V = p.mesh.V, F = p.mesh.F, map = [];
-      for (let k = 0; k < V.length; k += 3) {
-        const key = V[k].toFixed(4) + ',' + V[k+1].toFixed(4) + ',' + V[k+2].toFixed(4);
-        let id = idx.get(key); if (id === undefined) { id = VX.length / 3; idx.set(key, id); VX.push(V[k], V[k+1], V[k+2]); }
-        map.push(id);
-      }
-      const c = p.slot === 2 ? '8' : '4';
-      for (let k = 0; k < F.length; k += 3) {
-        const a = map[F[k]], b = map[F[k+1]], d = map[F[k+2]];
-        if (a === b || b === d || a === d) continue;
-        tri.push(a, b, d); col.push(c);
-      }
-    }
-    let v = '', t = '';
-    for (let k = 0; k < VX.length; k += 3) v += `     <vertex x="${VX[k].toFixed(4)}" y="${VX[k+1].toFixed(4)}" z="${VX[k+2].toFixed(4)}"/>\n`;
-    for (let k = 0; k < tri.length; k += 3) t += `     <triangle v1="${tri[k]}" v2="${tri[k+1]}" v3="${tri[k+2]}" paint_color="${col[k/3]}"/>\n`;
-    const nf = tri.length / 3;
-    const NS = 'xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" xmlns:BambuStudio="http://schemas.bambulab.com/package/2021" xmlns:p="http://schemas.microsoft.com/3dmanufacturing/production/2015/06" requiredextensions="p"';
-    const objFile = `<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="en-US" ${NS}>\n <metadata name="BambuStudio:3mfVersion">1</metadata>\n <resources>\n  <object id="1" p:UUID="00010000-81cb-4c03-9d28-80fed5dfa1dc" type="model">\n   <mesh>\n    <vertices>\n${v}    </vertices>\n    <triangles>\n${t}    </triangles>\n   </mesh>\n  </object>\n </resources>\n <build/>\n</model>\n`;
-    const today = new Date().toISOString().slice(0, 10);
-    const model = `<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="en-US" ${NS}>\n <metadata name="Application">BambuStudio-02.07.01.57</metadata>\n <metadata name="BambuStudio:3mfVersion">1</metadata>\n <metadata name="CreationDate">${today}</metadata>\n <metadata name="ModificationDate">${today}</metadata>\n <metadata name="Title">${esc(name)}</metadata>\n <resources>\n  <object id="2" p:UUID="00000001-61cb-4c03-9d28-80fed5dfa1dc" type="model">\n   <components>\n    <component p:path="/3D/Objects/object_1.model" objectid="1" p:UUID="00010000-b206-40ff-9872-83e8017abed1" transform="1 0 0 0 1 0 0 0 1 0 0 0"/>\n   </components>\n  </object>\n </resources>\n <build p:UUID="2c7c17d8-22b5-4d84-8835-1976022ea369">\n  <item objectid="2" p:UUID="00000002-b1ec-4553-aec9-835e5b724bb4" transform="1 0 0 0 1 0 0 0 1 128 128 0" printable="1"/>\n </build>\n</model>\n`;
-    const ct = '<?xml version="1.0" encoding="UTF-8"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">\n <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>\n <Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/>\n <Default Extension="png" ContentType="image/png"/>\n <Default Extension="gcode" ContentType="text/x.gcode"/>\n</Types>\n';
-    const rels = '<?xml version="1.0" encoding="UTF-8"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">\n <Relationship Target="/3D/3dmodel.model" Id="rel-1" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/>\n</Relationships>\n';
-    const rels2 = '<?xml version="1.0" encoding="UTF-8"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">\n <Relationship Target="/3D/Objects/object_1.model" Id="rel-1" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/>\n</Relationships>\n';
-    const cfg = `<?xml version="1.0" encoding="UTF-8"?>\n<config>\n  <object id="2">\n    <metadata key="name" value="${esc(name)}"/>\n    <metadata key="extruder" value="1"/>\n    <metadata face_count="${nf}"/>\n    <part id="1" subtype="normal_part">\n      <metadata key="name" value="${esc(name)}"/>\n      <metadata key="matrix" value="1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1"/>\n      <metadata key="extruder" value="1"/>\n      <mesh_stat face_count="${nf}" edges_fixed="0" degenerate_facets="0" facets_removed="0" facets_reversed="0" backwards_edges="0"/>\n    </part>\n  </object>\n  <plate>\n    <metadata key="plater_id" value="1"/>\n    <metadata key="plater_name" value="Plate 1"/>\n    <metadata key="locked" value="false"/>\n    <metadata key="filament_map_mode" value="Auto For Flush"/>\n    <model_instance>\n      <metadata key="object_id" value="2"/>\n      <metadata key="instance_id" value="0"/>\n      <metadata key="identify_id" value="37"/>\n    </model_instance>\n  </plate>\n  <assemble>\n  </assemble>\n</config>\n`;
-    const cut = '<?xml version="1.0" encoding="utf-8"?>\n<objects>\n <object id="1">\n  <cut_id id="0" check_sum="1" connectors_cnt="0"/>\n </object>\n</objects>\n';
-    const slice = '<?xml version="1.0" encoding="UTF-8"?>\n<config>\n  <header>\n    <header_item key="X-BBL-Client-Type" value="slicer"/>\n    <header_item key="X-BBL-Client-Version" value="02.07.01.57"/>\n  </header>\n</config>\n';
+    const objs = parts.map((p, i) => {
+      const V = p.mesh.V, F = p.mesh.F; let v = '', t = '';
+      for (let k = 0; k < V.length; k += 3) v += `<vertex x="${V[k].toFixed(4)}" y="${V[k+1].toFixed(4)}" z="${V[k+2].toFixed(4)}"/>`;
+      for (let k = 0; k < F.length; k += 3) t += `<triangle v1="${F[k]}" v2="${F[k+1]}" v3="${F[k+2]}"/>`;
+      return `<object id="${i+1}" name="${esc(p.name)}" type="model"><mesh><vertices>${v}</vertices><triangles>${t}</triangles></mesh></object>`;
+    }).join('');
+    const oid = parts.length + 1;
+    const comp = parts.map((_, i) => `<component objectid="${i+1}"/>`).join('');
+    const model = `<?xml version="1.0" encoding="UTF-8"?><model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"><resources>${objs}<object id="${oid}" name="${esc(name)}" type="model"><components>${comp}</components></object></resources><build><item objectid="${oid}"/></build></model>`;
+    const ct = '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/></Types>';
+    const rels = '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>';
+    let cfg = `<?xml version="1.0" encoding="UTF-8"?>\n<config>\n  <object id="${oid}">\n    <metadata key="name" value="${esc(name)}"/>\n    <metadata key="extruder" value="1"/>\n`;
+    parts.forEach((p, i) => { cfg += `    <part id="${i+1}" subtype="normal_part">\n      <metadata key="name" value="${esc(p.name)}"/>\n      <metadata key="extruder" value="${p.slot}"/>\n    </part>\n`; });
+    cfg += '  </object>\n</config>\n';
     const u = fflate.strToU8;
-    const files = { '[Content_Types].xml': u(ct), '_rels/.rels': u(rels), '3D/3dmodel.model': u(model), '3D/_rels/3dmodel.model.rels': u(rels2), '3D/Objects/object_1.model': u(objFile),
-      'Metadata/model_settings.config': u(cfg), 'Metadata/cut_information.xml': u(cut), 'Metadata/slice_info.config': u(slice) };
+    const files = { '[Content_Types].xml': u(ct), '_rels/.rels': u(rels), '3D/3dmodel.model': u(model), 'Metadata/model_settings.config': u(cfg) };
     if (project) files['Metadata/project_settings.config'] = u(project);
     return fflate.zipSync(files, { level: 6 });
   }
